@@ -143,7 +143,10 @@ impl Cli {
                 }
             },
             Command::Projects { command } => match command {
-                ProjectCommand::Bump { project } => todo!(),
+                ProjectCommand::Bump { project } => {
+                    let monorelease = monorelease_from_config(log)?;
+                    monorelease.bump_project(&project)
+                }
             },
             Command::Changelogs { command } => match command {
                 ChangelogCommand::Exact { project, version } => todo!(),
