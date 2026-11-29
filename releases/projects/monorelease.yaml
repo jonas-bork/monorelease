@@ -1,0 +1,4 @@
+name: MonoRelease
+dependencies: {}
+releases:
+  0.1.0: 1
