@@ -6,3 +6,20 @@ sidebar_position: 1
 
 WIP
 
+When using MonoRelease, the general process will be:
+
++ If you make a change that warrants a release, you create a change file that describes what has changed and the scope of the change.
++ When you are ready to create a release, you create a wave of changes. This bundles all your new changes into a "wave".
++ You bump the version of the project you want to release. This bases the next release number on the changes that have been made since its last release that affect it.
++ You then read the latest version of your project from MonoRelease and use that in your release process.
+
+## PR-Based Releases
+
+You can use MonoRelease to implement a PR-based release process.
+
+In the PR, it should both create the wave and bump the project version.
+Generally, it is important to keep these two actions atomic in a PR-based workflow.
+This is because a change file is only the description of the change, meaning that the change has already been applied in the files if the change file is in the repo.
+So, if your release PR only bumps the project, then there might be changes in the repo where the change file is not in any wave.
+This means that the change will not be mentioned in the changelog.
+
