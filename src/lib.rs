@@ -10,6 +10,7 @@ pub mod projects;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod waves;
+pub mod changelogs;
 
 pub use projects::ProjectId;
 
