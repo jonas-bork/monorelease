@@ -1,7 +1,12 @@
 use std::env;
 
 use anyhow::{Context, Result};
-use monorelease::{MonoRelease, ProjectId, changes::ProjectChange, config::Config, logging::Log};
+use monorelease::{
+    MonoRelease, ProjectId,
+    changes::{Change, ProjectChange},
+    config::Config,
+    logging::Log,
+};
 
 #[derive(clap::Parser, Debug, Clone)]
 pub struct Args {
@@ -134,7 +139,8 @@ impl Cli {
                 let message = message.context(INTERACTIVE_PROMPT_ERROR)?;
 
                 let monorelease = monorelease_from_config(log)?;
-                monorelease.add_change(&name, &message, &projects)
+                let change = Change::new(name, message, projects)?;
+                monorelease.add_change(&change)
             }
             Command::Waves { command } => match command {
                 WaveCommand::Create => {

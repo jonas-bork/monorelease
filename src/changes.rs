@@ -1,8 +1,16 @@
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 
 use crate::{MonoRelease, ProjectId, config::NEXT_DIR_PATH};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    name: String,
+    message: String,
+    projects: Vec<ProjectChange>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectChange {
@@ -10,20 +18,76 @@ pub struct ProjectChange {
     pub version_bump: String,
 }
 
+impl Change {
+    pub fn new(
+        mut name: String,
+        mut message: String,
+        projects: Vec<ProjectChange>,
+    ) -> Result<Self> {
+        name = name.trim().to_string();
+        message = message.trim().to_string();
+
+        if name.is_empty() {
+            bail!("change name '{name}' is not allowed to be empty");
+        }
+        if message.is_empty() {
+            bail!("change message '{message}' is not allowed to be empty");
+        }
+        if projects.is_empty() {
+            bail!("a change must affect at least one project");
+        }
+
+        Ok(Self {
+            name,
+            message,
+            projects,
+        })
+    }
+
+    pub fn try_parse(name: String, s: &str) -> Result<Self> {
+        let after_opening = s
+            .strip_prefix("---")
+            .context("change file is missing its YAML frontmatter")?;
+        let (frontmatter, rest) = after_opening
+            .split_once("\n---")
+            .context("change file frontmatter is not terminated with '---'")?;
+        let projects = parse_project_changes(frontmatter)?;
+
+        Ok(Self {
+            name,
+            message: rest.trim().to_string(),
+            projects,
+        })
+    }
+}
+
+fn parse_project_changes(s: &str) -> Result<Vec<ProjectChange>> {
+    let projects = serde_yaml::from_str::<HashMap<ProjectId, String>>(s)
+        .context("failed to parse project YAML frontmatter")?;
+
+    Ok(projects
+        .into_iter()
+        .map(|(project_id, version_bump)| ProjectChange {
+            project_id,
+            version_bump,
+        })
+        .collect())
+}
+
 impl MonoRelease {
-    pub fn add_change(&self, name: &str, message: &str, projects: &[ProjectChange]) -> Result<()> {
+    pub fn add_change(&self, change: &Change) -> Result<()> {
         let dir_path = self.releases_dir.join(NEXT_DIR_PATH);
         fs::create_dir_all(&dir_path)?;
 
-        let file_path = dir_path.join(format!("{name}.md"));
+        let file_path = dir_path.join(format!("{}.md", &change.name));
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&file_path)
-            .with_context(|| format!("Change file {name}.md already exists"))?;
+            .with_context(|| format!("Change file {}.md already exists", &change.name))?;
 
-        let frontmatter = project_frontmatter(projects);
-        writeln!(file, "{frontmatter}\n{message}")?;
+        let frontmatter = project_frontmatter(&change.projects);
+        writeln!(file, "{frontmatter}\n{}", &change.message)?;
         Ok(())
     }
 }

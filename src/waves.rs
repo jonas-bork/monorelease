@@ -2,9 +2,11 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     MonoRelease,
+    changes::Change,
     config::{NEXT_DIR_PATH, WAVES_DIR_PATH},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
+use either::Either;
 use tracing::warn;
 
 pub type Wave = u32;
@@ -61,6 +63,56 @@ impl MonoRelease {
     pub fn next_changes_dir_is_empty(&self) -> Result<bool> {
         let next_dir = self.next_changes_dir();
         Ok(std::fs::read_dir(&next_dir)?.next().is_none())
+    }
+
+    /// Returns an iterator of the changes from a wave to another.
+    pub fn wave_changes(&self, from: Wave, to: Wave) -> impl Iterator<Item = Result<Change>> + '_ {
+        (from..=to)
+            .flat_map(move |wave| self.wave_files(wave))
+            .map(|path| path.and_then(|p| Self::parse_change_from_file(&p)))
+    }
+
+    fn wave_files(&self, wave: Wave) -> impl Iterator<Item = Result<PathBuf>> {
+        let wave_dir = self.waves_dir().join(wave.to_string());
+
+        let entries = match std::fs::read_dir(&wave_dir) {
+            Ok(entries) => entries,
+            Err(err) => {
+                let err = anyhow::Error::new(err).context(format!(
+                    "failed to read wave directory '{}'",
+                    wave_dir.display()
+                ));
+                return Either::Left(std::iter::once(Err(err)));
+            }
+        };
+
+        Either::Right(entries.map(move |entry| {
+            let entry = entry.with_context(|| {
+                format!(
+                    "failed to read entry in wave directory '{}'",
+                    wave_dir.display()
+                )
+            })?;
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                bail!(
+                    "unexpected non-Markdown file '{}' in wave directory '{}'",
+                    path.display(),
+                    wave_dir.display()
+                );
+            }
+            Ok(path)
+        }))
+    }
+
+    fn parse_change_from_file(path: &Path) -> Result<Change> {
+        let contents = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read change file '{}'", path.display()))?;
+        let Some(file_stem) = path.file_stem() else {
+            bail!("no file name");
+        };
+        let file_stem = file_stem.to_string_lossy().to_string();
+        Change::try_parse(file_stem, &contents)
     }
 }
 

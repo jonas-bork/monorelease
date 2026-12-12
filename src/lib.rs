@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use crate::config::Config;
 
+pub mod changelogs;
 pub mod changes;
 pub mod config;
 pub mod init;
@@ -10,7 +11,6 @@ pub mod projects;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod waves;
-pub mod changelogs;
 
 pub use projects::ProjectId;
 
