@@ -59,6 +59,24 @@ impl Change {
             projects,
         })
     }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub fn projects(&self) -> impl Iterator<Item = &ProjectChange> {
+        self.projects.iter()
+    }
+
+    pub fn affects_project(&self, project_id: ProjectId) -> bool {
+        self.projects
+            .iter()
+            .any(|project_change| project_change.project_id == project_id)
+    }
 }
 
 fn parse_project_changes(s: &str) -> Result<Vec<ProjectChange>> {
@@ -128,7 +146,13 @@ mod tests {
                 },
             ];
 
-            monorelease.add_change("my-feature", "Added new feature functionality", &projects)?;
+            let change = Change::new(
+                "my-feature".to_string(),
+                "Added new feature functionality".to_string(),
+                projects,
+            )?;
+
+            monorelease.add_change(&change)?;
 
             let file_path = monorelease.root_dir
                 .join(&monorelease.config.releases_dir)
@@ -167,9 +191,19 @@ mod tests {
                 .join(format!("{NAME}.md"));
 
             const NAME: &str = "my-feature";
-            monorelease.add_change(NAME, "Added new feature functionality", &projects)?;
+            let change = Change::new(
+                NAME.to_string(),
+                "Added new feature functionality".to_string(),
+                projects.clone(),
+            )?;
+            monorelease.add_change(&change)?;
             assert!(file_path.exists());
-            let err = monorelease.add_change(NAME, "Added new feature", &projects).unwrap_err();
+            let duplicate_change = Change::new(
+                NAME.to_string(),
+                "Added new feature".to_string(),
+                projects,
+            )?;
+            let err = monorelease.add_change(&duplicate_change).unwrap_err();
             assert_eq!(err.to_string(), format!("Change file {NAME}.md already exists"));
 
 

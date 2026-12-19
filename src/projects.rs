@@ -327,46 +327,20 @@ impl MonoRelease {
             .checked_add(1)
             .context("wave number overflowed")?;
 
-        for wave in first_wave..=current_release_wave {
-            let wave_dir = self.waves_dir().join(wave.to_string());
-
-            let entries = std::fs::read_dir(&wave_dir).with_context(|| {
-                format!("failed to read wave directory '{}'", wave_dir.display())
-            })?;
-            for entry in entries {
-                let entry = entry.with_context(|| {
-                    format!(
-                        "failed to read entry in wave directory '{}'",
-                        wave_dir.display()
-                    )
-                })?;
-                let path = entry.path();
-                if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
-                    bail!(
-                        "unexpected non-Markdown file '{}' in wave directory '{}'",
-                        path.display(),
-                        wave_dir.display()
-                    );
-                }
-
-                let contents = std::fs::read_to_string(&path)
-                    .with_context(|| format!("failed to read change file '{}'", path.display()))?;
-                let changes = parse_change_frontmatter(&contents)
-                    .with_context(|| format!("failed to parse change file '{}'", path.display()))?;
-
-                for (project, magnitude) in changes {
-                    let bump = VersionBump::from_magnitude(&magnitude).with_context(|| {
-                        format!("invalid version bump in change file '{}'", path.display())
-                    })?;
-                    match bumps.entry(project) {
-                        Entry::Occupied(mut entry) => {
-                            if bump > *entry.get() {
-                                entry.insert(bump);
-                            }
-                        }
-                        Entry::Vacant(entry) => {
+        for change_result in self.wave_changes(first_wave, current_release_wave) {
+            let (change, path) = change_result?;
+            for project_change in change.projects() {
+                let bump = VersionBump::from_magnitude(&project_change.version_bump).with_context(
+                    || format!("invalid version bump in change file '{}'", path.display()),
+                )?;
+                match bumps.entry(project_change.project_id.clone()) {
+                    Entry::Occupied(mut entry) => {
+                        if bump > *entry.get() {
                             entry.insert(bump);
                         }
+                    }
+                    Entry::Vacant(entry) => {
+                        entry.insert(bump);
                     }
                 }
             }
@@ -1026,7 +1000,11 @@ mod tests {
             write_wave_entry(&monorelease, 2, "bad.md", "not frontmatter");
 
             let err = monorelease.next_project_versions(1, 2).unwrap_err();
-            assert!(err.to_string().contains("failed to parse change file"));
+            let msg = format!("{err:#}");
+            assert!(
+                msg.contains("change file is missing its YAML frontmatter"),
+                "unexpected error: {msg}"
+            );
             Ok(())
         }
     }

@@ -66,10 +66,16 @@ impl MonoRelease {
     }
 
     /// Returns an iterator of the changes from a wave to another.
-    pub fn wave_changes(&self, from: Wave, to: Wave) -> impl Iterator<Item = Result<Change>> + '_ {
+    pub fn wave_changes(
+        &self,
+        from: Wave,
+        to: Wave,
+    ) -> impl Iterator<Item = Result<(Change, PathBuf)>> + '_ {
         (from..=to)
             .flat_map(move |wave| self.wave_files(wave))
-            .map(|path| path.and_then(|p| Self::parse_change_from_file(&p)))
+            .map(|path| {
+                path.and_then(|p| Self::parse_change_from_file(&p).map(|change| (change, p)))
+            })
     }
 
     fn wave_files(&self, wave: Wave) -> impl Iterator<Item = Result<PathBuf>> {
@@ -197,7 +203,12 @@ mod tests {
                 project_id: ProjectId::new("frontend")?,
                 version_bump: "minor".to_string(),
             }];
-            monorelease.add_change("my-change", "A change", &projects)?;
+            let change = Change::new(
+                "my-change".to_string(),
+                "A change".to_string(),
+                projects,
+            )?;
+            monorelease.add_change(&change)?;
 
             monorelease.create_wave()?;
 
@@ -215,7 +226,12 @@ mod tests {
                 project_id: ProjectId::new("frontend")?,
                 version_bump: "minor".to_string(),
             }];
-            monorelease.add_change("my-change", "A change", &projects)?;
+            let change = Change::new(
+                "my-change".to_string(),
+                "A change".to_string(),
+                projects,
+            )?;
+            monorelease.add_change(&change)?;
 
             monorelease.create_wave()?;
 
